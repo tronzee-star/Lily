@@ -22,6 +22,11 @@
     font-weight:400;line-height:1.15;text-shadow:0 0 28px rgba(227,191,205,.25);
     animation:float 3.6s ease-in-out infinite;
   }
+  .waiting-message{
+    min-height:1.2em;margin:18px 0 0;color:#e3bfcd;font-size:12px;letter-spacing:.2em;
+    text-transform:uppercase;opacity:0;visibility:hidden;transition:opacity .25s ease,visibility .25s ease;
+  }
+  .welcome.is-waiting .waiting-message{opacity:.85;visibility:visible}
   .welcome-button{
     position:relative;isolation:isolate;
     border:1px solid rgba(240,215,225,.65);border-radius:999px;padding:14px 24px;
@@ -37,10 +42,12 @@
   }
   .welcome-button.is-bursting{
     pointer-events:none;
-    animation:button-glow .42s ease-out,button-burst .72s ease-out .42s forwards;
+    animation:button-glow .24s ease-out,button-burst .62s ease-out .24s forwards;
   }
-  .welcome-button.is-bursting::before{animation:burst-ring 1s ease-out .42s forwards}
-  .welcome-button.is-bursting::after{animation:burst-sparks .82s ease-out .42s forwards}
+  .welcome-button.is-charging{background:rgba(255,214,230,.22);box-shadow:0 0 24px 8px rgba(255,214,230,.8);filter:brightness(1.5)}
+  .welcome-button.is-charging::before{opacity:.9;animation:charge-pulse .8s ease-out infinite}
+  .welcome-button.is-bursting::before{animation:burst-ring .72s ease-out .24s forwards}
+  .welcome-button.is-bursting::after{animation:burst-sparks .62s ease-out .24s forwards}
   .welcome-button:hover{background:rgba(227,191,205,.18);transform:translateY(-2px)}
   .welcome-button:focus-visible{outline:2px solid #f0d7e1;outline-offset:4px}
   @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
@@ -50,6 +57,7 @@
     100%{box-shadow:0 0 18px 5px rgba(255,214,230,.65);filter:brightness(1.35)}
   }
   @keyframes button-burst{to{opacity:0;transform:scale(1.35)}}
+  @keyframes charge-pulse{to{opacity:0;transform:scale(1.5)}}
   @keyframes burst-ring{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(3)}}
   @keyframes burst-sparks{
     0%{opacity:1;transform:translate(-50%,-50%) scale(.3)}
@@ -57,8 +65,8 @@
   }
   @media(prefers-reduced-motion:reduce){
     .welcome-message{animation:none}
-    .welcome,.welcome-button{transition:none}
-    .welcome-button.is-bursting,.welcome-button.is-bursting::before,.welcome-button.is-bursting::after{animation:none}
+    .welcome,.welcome-button,.waiting-message{transition:none}
+    .welcome-button.is-charging::before,.welcome-button.is-bursting,.welcome-button.is-bursting::before,.welcome-button.is-bursting::after{animation:none}
   }
 </style>
 </head>
@@ -70,6 +78,7 @@
   <div class="welcome-content">
     <h1 class="welcome-message" id="welcome-message">Hello Precious, I have something for you</h1>
     <button class="welcome-button" id="reveal" type="button">Reveal the surprise</button>
+    <p class="waiting-message" aria-live="polite">Wait for it...</p>
   </div>
 </section>
 <script>
@@ -528,6 +537,16 @@ const MT = (x, y, z) => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x,
 const MRX = a => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]); };
 const MRY = a => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]); };
 const persp = (fy, asp, n, f) => { const t = 1 / Math.tan(fy / 2); return new Float32Array([t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]); };
+const welcome = document.getElementById('welcome');
+const revealButton = document.getElementById('reveal');
+let revealTriggered = false;
+revealButton.addEventListener('click', () => {
+  if (revealTriggered) return;
+  revealTriggered = true;
+  welcome.classList.add('is-waiting');
+  revealButton.classList.add('is-charging');
+  requestAnimationFrame(() => setTimeout(start, 100));
+});
 function start() {
   const cloud = buildScene();
   const prog = program(VS, FS), dprog = program(DVS, DFS), bprog = program(BVS, BFS);
@@ -544,7 +563,7 @@ function start() {
   const dustLayout = [['aPos', 3, 0], ['aS', 2, 12]];
   const bgBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const FOV = 34 * Math.PI / 180, TARGET = [0, 0.15, 0.1], YAW_MAX = 0.3, PITCH_MAX = 0.14, HOME = { yaw: 0.08, pitch: 0.06 };
+  const FOV = 34 * Math.PI / 180, TARGET = [0, 0.15, 0.1], YAW_MAX = 0.8, PITCH_MAX = 0.34, HOME = { yaw: 0.08, pitch: 0.06 };
   const cam = { yaw: HOME.yaw, pitch: HOME.pitch, px: 0, py: 0, idle: 0 };
   let W = 1, H = 1, asp = 1;
   function resize() {
@@ -561,25 +580,19 @@ function start() {
   canvas.addEventListener('pointermove', e => {
     const p = pointers.get(e.pointerId); if (!p || pointers.size !== 1) return;
     const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; cam.idle = 0;
-    cam.px = clamp(cam.px + dx * 0.002, -1.2, 1.2);
-    cam.py = clamp(cam.py + dy * 0.0015, -1.2, 1.2);
+    cam.px = clamp(cam.px + dx * 0.0032, -1.2, 1.2);
+    cam.py = clamp(cam.py + dy * 0.0025, -1.2, 1.2);
   });
   let t0 = performance.now();
   canvas.addEventListener('dblclick', () => { t0 = performance.now(); });
   let last = performance.now(), T = 0, introShown = false;
   const hint = document.getElementById('hint');
-  const welcome = document.getElementById('welcome');
-  const revealButton = document.getElementById('reveal');
-  revealButton.addEventListener('click', () => {
-    if (revealButton.classList.contains('is-bursting')) return;
+  if (revealTriggered) {
+    t0 = performance.now();
+    revealButton.classList.remove('is-charging');
     revealButton.classList.add('is-bursting');
-    const burstDelay = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 420;
-    setTimeout(() => {
-      t0 = performance.now();
-      introShown = false;
-      welcome.classList.add('is-hidden');
-    }, burstDelay);
-  });
+    welcome.classList.add('is-hidden');
+  }
   document.getElementById('load').style.opacity = 0;
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now; T += dt; cam.idle += dt;
@@ -618,7 +631,6 @@ function start() {
   t0 = performance.now();
   requestAnimationFrame(frame);
 }
-setTimeout(start, 40);
 </script>
 </body>
 </html>
