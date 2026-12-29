@@ -81,6 +81,7 @@
     <p class="waiting-message" aria-live="polite">Wait for it...</p>
   </div>
 </section>
+<audio id="music" preload="auto" src="../Steve%20Lacy%20-%20the%20feeling.mp3"></audio>
 <script>
 'use strict';
 const TAU = Math.PI * 2;
@@ -539,12 +540,23 @@ const MRY = a => { const c = Math.cos(a), s = Math.sin(a); return new Float32Arr
 const persp = (fy, asp, n, f) => { const t = 1 / Math.tan(fy / 2); return new Float32Array([t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]); };
 const welcome = document.getElementById('welcome');
 const revealButton = document.getElementById('reveal');
+const music = document.getElementById('music');
+const MUSIC_START = 110;
+const MUSIC_END = 133;
+music.volume = 0.6;
+music.addEventListener('timeupdate', () => {
+  if (music.currentTime >= MUSIC_END) music.currentTime = MUSIC_START;
+});
 let revealTriggered = false;
 revealButton.addEventListener('click', () => {
   if (revealTriggered) return;
   revealTriggered = true;
   welcome.classList.add('is-waiting');
   revealButton.classList.add('is-charging');
+  music.muted = true;
+  music.currentTime = MUSIC_START;
+  const playback = music.play();
+  if (playback) playback.catch(error => console.error('Background music could not start:', error));
   requestAnimationFrame(() => setTimeout(start, 100));
 });
 function start() {
@@ -589,6 +601,8 @@ function start() {
   const hint = document.getElementById('hint');
   if (revealTriggered) {
     t0 = performance.now();
+    music.currentTime = MUSIC_START;
+    music.muted = false;
     revealButton.classList.remove('is-charging');
     revealButton.classList.add('is-bursting');
     welcome.classList.add('is-hidden');
