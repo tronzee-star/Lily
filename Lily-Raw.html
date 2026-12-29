@@ -23,16 +23,42 @@
     animation:float 3.6s ease-in-out infinite;
   }
   .welcome-button{
+    position:relative;isolation:isolate;
     border:1px solid rgba(240,215,225,.65);border-radius:999px;padding:14px 24px;
     background:rgba(227,191,205,.08);color:#f0d7e1;font:inherit;letter-spacing:.08em;
     cursor:pointer;transition:background .2s ease,transform .2s ease;
   }
+  .welcome-button::before,.welcome-button::after{content:"";position:absolute;pointer-events:none;opacity:0}
+  .welcome-button::before{inset:0;border:1px solid #fff;border-radius:inherit}
+  .welcome-button::after{
+    top:50%;left:50%;width:4px;height:4px;border-radius:50%;background:#fff;
+    box-shadow:0 -18px #fff,14px -12px #ffd6e6,18px 0 #f0d7e1,13px 13px #fff,
+      0 18px #ffd6e6,-14px 12px #fff,-18px 0 #f0d7e1,-12px -13px #fff;
+  }
+  .welcome-button.is-bursting{
+    pointer-events:none;
+    animation:button-glow .42s ease-out,button-burst .72s ease-out .42s forwards;
+  }
+  .welcome-button.is-bursting::before{animation:burst-ring 1s ease-out .42s forwards}
+  .welcome-button.is-bursting::after{animation:burst-sparks .82s ease-out .42s forwards}
   .welcome-button:hover{background:rgba(227,191,205,.18);transform:translateY(-2px)}
   .welcome-button:focus-visible{outline:2px solid #f0d7e1;outline-offset:4px}
   @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+  @keyframes button-glow{
+    0%{box-shadow:0 0 0 rgba(255,214,230,0);filter:brightness(1)}
+    45%{box-shadow:0 0 28px 9px rgba(255,214,230,.9);filter:brightness(1.7)}
+    100%{box-shadow:0 0 18px 5px rgba(255,214,230,.65);filter:brightness(1.35)}
+  }
+  @keyframes button-burst{to{opacity:0;transform:scale(1.35)}}
+  @keyframes burst-ring{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(3)}}
+  @keyframes burst-sparks{
+    0%{opacity:1;transform:translate(-50%,-50%) scale(.3)}
+    100%{opacity:0;transform:translate(-50%,-50%) scale(2.8)}
+  }
   @media(prefers-reduced-motion:reduce){
     .welcome-message{animation:none}
     .welcome,.welcome-button{transition:none}
+    .welcome-button.is-bursting,.welcome-button.is-bursting::before,.welcome-button.is-bursting::after{animation:none}
   }
 </style>
 </head>
@@ -43,7 +69,7 @@
 <section class="welcome" id="welcome" aria-labelledby="welcome-message">
   <div class="welcome-content">
     <h1 class="welcome-message" id="welcome-message">Hello Precious, I have something for you</h1>
-    <button class="welcome-button" id="reveal" type="button">Reveal the flowers</button>
+    <button class="welcome-button" id="reveal" type="button">Reveal the surprise</button>
   </div>
 </section>
 <script>
@@ -338,6 +364,36 @@ function addBranch(cl, from, to, axis, r0, r1) {
   const P = [from, add(from, [d[0] * 0.08, rise, d[2] * 0.08]), sub(to, mulv(a, 0.55)), to];
   addTube(cl, organic(P, 0.05), r0, r1);
 }
+function add3DText(cl, text) {
+  const c = document.createElement('canvas'), ctx = c.getContext('2d');
+  if (!ctx) throw new Error('2D canvas is not available');
+  const fontSize = 110, step = 3, layers = 7;
+  ctx.font = `${fontSize}px Georgia, serif`;
+  const textWidth = ctx.measureText(text).width;
+  c.width = Math.ceil(textWidth + 48);
+  c.height = 180;
+  ctx.font = `${fontSize}px Georgia, serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff';
+  ctx.fillText(text, c.width / 2, c.height / 2);
+  const pixels = ctx.getImageData(0, 0, c.width, c.height).data;
+  const scale = 3.5 / textWidth, centerX = c.width / 2, centerY = c.height / 2;
+  for (let y = 0; y < c.height; y += step) for (let x = 0; x < c.width; x += step) {
+    const alpha = pixels[(y * c.width + x) * 4 + 3];
+    if (alpha < 110) continue;
+    for (let layer = 0; layer < layers; layer++) {
+      const depth = layer / (layers - 1);
+      cl.add(
+        [(x - centerX) * scale, -0.65 + (centerY - y) * scale, 1.55 + depth * 0.11],
+        [0, 0, 1],
+        mix([0.72, 0.25, 0.48], [1.0, 0.78, 0.88], depth),
+        [0.48, 0.12, 0.28],
+        rng(), 0, 0, alpha / 255,
+      );
+    }
+  }
+}
 function buildScene() {
   const cl = new Cloud();
   const ROOT = [0.08, -3.4, 0.0];
@@ -369,6 +425,7 @@ function buildScene() {
     addBranch(cl, ms(b.tj), b.b, b.a, 0.013, 0.010);
     addBud(cl, b.b, b.a, b.L, b.bend);
   }
+  add3DText(cl, 'Pour toi, mon amour');
   return cl;
 }
 const VS = `
@@ -512,10 +569,16 @@ function start() {
   let last = performance.now(), T = 0, introShown = false;
   const hint = document.getElementById('hint');
   const welcome = document.getElementById('welcome');
-  document.getElementById('reveal').addEventListener('click', () => {
-    t0 = performance.now();
-    introShown = false;
-    welcome.classList.add('is-hidden');
+  const revealButton = document.getElementById('reveal');
+  revealButton.addEventListener('click', () => {
+    if (revealButton.classList.contains('is-bursting')) return;
+    revealButton.classList.add('is-bursting');
+    const burstDelay = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 420;
+    setTimeout(() => {
+      t0 = performance.now();
+      introShown = false;
+      welcome.classList.add('is-hidden');
+    }, burstDelay);
   });
   document.getElementById('load').style.opacity = 0;
   function frame(now) {
